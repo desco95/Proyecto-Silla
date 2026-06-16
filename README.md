@@ -1,189 +1,250 @@
-# 🦽 NaviChair — Sistema Inteligente de Asistencia y Monitoreo para Silla de Ruedas Manual
+# NaviChair 🦽
+**Sistema Inteligente de Asistencia y Monitoreo para Silla de Ruedas Manual**
 
-**Instituto Tecnológico de León · Ingeniería en Sistemas Computacionales · Sistemas Programables**
+> Proyecto Final — Sistemas Programables  
+> Instituto Tecnológico de León · Ingeniería en Sistemas Computacionales  
+> Docente: Ma. Verónica Tapia Ibarra
+
+---
 
 ## Integrantes
 
-| Nombre | Rol principal |
-|---|---|
-| Diana Carolina Plascencia Rodríguez | HAL + MQTT en ESP32 |
-| María Aurora Rodríguez López | Servidor Python + Pipeline IA |
-| Escobedo Ojeda Luis David | Firebase + Dashboard web |
-| Quintero Frausto Valeria Melissa Leilani | Integración, repositorio y reporte |
+| Nombre | No. Control | Rol |
+|---|---|---|
+| Diana Carolina Plascencia Rodríguez | 21240178 | HAL + MQTT en ESP32 |
+| María Aurora Rodríguez López | 22240214 | Servidor Python + Pipeline IA |
+| Luis David Escobedo Ojeda | 22240255 | Firebase + Dashboard Web |
+| Quintero Frausto Valeria Melissa Leilani | 22240271 | Integración + Repositorio + Reporte |
 
 ---
 
-## Descripción del proyecto
+## ¿Qué es NaviChair?
 
-NaviChair es un sistema IoT que convierte una silla de ruedas manual en un dispositivo inteligente capaz de:
+NaviChair es un sistema IoT embebido que asiste y monitorea en tiempo real al usuario de una silla de ruedas manual. Detecta obstáculos, inclinaciones peligrosas e inmovilidad prolongada mediante sensores físicos y visión artificial, y permite al cuidador supervisar y controlar el sistema de forma remota desde cualquier navegador web.
 
-- Detectar obstáculos a izquierda, frente y derecha mediante sensores ultrasónicos
-- Alertar ante inclinaciones peligrosas del terreno con el giroscopio MPU-6050
-- Detectar inmovilidad prolongada del usuario con un sensor PIR
-- Procesar imágenes de la ESP32-CAM en un servidor Python con OpenCV para identificar personas u obstáculos
-- Registrar todos los eventos en Firebase con timestamps
-- Mostrar el estado en tiempo real y permitir control remoto desde una interfaz web
-
----
-
-## Arquitectura del sistema
-
+**Flujo completo del sistema:**
 ```
-ESP32 (sensores + actuadores)
-    ↕ MQTT
-PC / Servidor Python
-    ├── mqtt_bridge.py     → Recibe telemetría, publica comandos
-    ├── ia_processor.py    → Procesa imágenes con OpenCV
-    └── firebase_logger.py → Almacena eventos en Firebase
-         ↕ Firebase Realtime DB
-    interfaz/index.html    → Dashboard web del cuidador
+Sensor → HAL (dispositivos.py) → main.py → MQTT → mqtt_bridge.py → ia_processor.py → Firebase → Dashboard Web
+```
+**Canal de control inverso:**
+```
+Dashboard → Firebase → firebase_logger.py → MQTT → main.py → HAL → Actuador
 ```
 
 ---
 
-## Estructura del repositorio
+## Estructura del Repositorio
 
 ```
-/
+NaviChair/
 ├── esp32/
-│   ├── dispositivos.py    → Biblioteca HAL (CajaDeGestion + CajaDeControl)
-│   └── main.py            → Programa principal del microcontrolador
+│   ├── dispositivos.py        # Biblioteca HAL (CajaDeGestion + CajaDeControl)
+│   ├── main.py                # Lógica principal MQTT en MicroPython
+│   └── camara_navichair.ino   # Firmware ESP32-CAM (Arduino C++)
+│
 ├── servidor/
-│   ├── mqtt_bridge.py     → Puente MQTT (telemetría + comandos)
-│   ├── ia_processor.py    → Pipeline de IA con OpenCV
-│   └── firebase_logger.py → Logger de eventos en Firebase
+│   ├── mqtt_bridge.py         # Puente MQTT con timestamps
+│   ├── ia_processor.py        # Pipeline OpenCV Haar Cascade
+│   ├── firebase_logger.py     # Persistencia Firebase + control bidireccional
+│   └── requirements.txt       # Dependencias Python del servidor
+│
 ├── interfaz/
-│   └── index.html         → Dashboard web
+│   └── index.html             # Dashboard web (Firebase JS SDK)
+│
 └── README.md
 ```
 
 ---
 
-## Hardware requerido
+## Hardware Requerido
 
 | Componente | Cantidad | Función |
 |---|---|---|
-| ESP32 | 1 | Microcontrolador principal |
-| ESP32-CAM | 1 | Transmisión de video e IA |
-| Sensor HC-SR04 | 3 | Distancia izquierda, centro, derecha |
-| MPU-6050 | 1 | Inclinación de la silla |
-| Sensor PIR | 1 | Detección de movimiento del usuario |
-| Buzzer activo | 1 | Alertas sonoras direccionales |
-| Pantalla OLED 128x64 | 1 | Estado visual en tiempo real |
-| Relevador 5V | 1 | Alerta física externa |
+| ESP32 (con MicroPython) | 1 | Microcontrolador principal |
+| ESP32-CAM (OV2640) | 1 | Captura de imágenes para IA |
+| HC-SR04 (Sensor Ultrasónico) | 3 | Detección de obstáculos Izq/Centro/Der |
+| MPU-6050 (Giroscopio) | 1 | Detección de inclinación vía I2C |
+| Sensor PIR | 1 | Detección de inmovilidad |
+| Buzzer pasivo | 1 | Alertas sonoras por PWM |
+| Pantalla OLED SSD1306 (128×64) | 1 | Visualización local de estado |
+| Módulo Relevador 5V | 1 | Alerta física externa |
+| Power Bank 5V | 1 | Alimentación portátil |
+
+**Conexiones de pines ESP32:**
+
+| Componente | Pin TRIG / SCL / Señal | Pin ECHO / SDA | Protocolo |
+|---|---|---|---|
+| HC-SR04 Izquierda | GPIO 5 (TRIG) | GPIO 18 (ECHO) | Digital |
+| HC-SR04 Centro | GPIO 19 (TRIG) | GPIO 21 (ECHO) | Digital |
+| HC-SR04 Derecha | GPIO 22 (TRIG) | GPIO 23 (ECHO) | Digital |
+| MPU-6050 | GPIO 25 (SCL) | GPIO 26 (SDA) | I2C |
+| Sensor PIR | GPIO 27 | — | Digital |
+| Buzzer PWM | GPIO 13 | — | PWM |
+| OLED SSD1306 | GPIO 22 (SCL) | GPIO 21 (SDA) | I2C |
+| Relevador 5V | GPIO 14 | — | Digital |
 
 ---
 
-## Tabla de tópicos MQTT
+## Instalación y Ejecución
 
-| Tópico | Dirección | Contenido |
-|---|---|---|
-| `navichair/obstaculos` | ESP32 → Servidor | Distancia y dirección del obstáculo |
-| `navichair/inclinacion` | ESP32 → Servidor | Ángulo en grados del MPU-6050 |
-| `navichair/inmovilidad` | ESP32 → Servidor | Minutos sin movimiento (PIR) |
-| `navichair/estado` | ESP32 → Servidor | JSON con todos los sensores |
-| `navichair/camara` | ESP32-CAM → Servidor | Imagen en base64 |
-| `navichair/ia/resultado` | Servidor → Firebase | Detecciones del modelo IA |
-| `navichair/cmd/buzzer` | Servidor/Web → ESP32 | "ON" o "OFF" |
-| `navichair/cmd/relevador` | Servidor/Web → ESP32 | "ON" o "OFF" |
+### 1. Requisitos previos
 
----
+- Python 3.10 o superior
+- [Mosquitto MQTT Broker](https://mosquitto.org/download/) instalado
+- Cuenta de Firebase con proyecto creado y archivo `credenciales.json` descargado
+- ESP32 con MicroPython flasheado (v1.20+)
+- ESP32-CAM con firmware `camara_navichair.ino` cargado desde Arduino IDE
 
-## Instalación y ejecución
-
-### 1. Dependencias del servidor Python
+### 2. Instalar dependencias del servidor Python
 
 ```bash
-pip install paho-mqtt opencv-python firebase-admin numpy
+pip install -r servidor/requirements.txt
 ```
 
-### 2. Instalar y ejecutar Mosquitto (broker MQTT)
+El archivo `requirements.txt` contiene:
+```
+paho-mqtt
+opencv-python
+firebase-admin
+numpy
+```
 
-**Windows:**
-1. Descargar desde https://mosquitto.org/download/
-2. Ejecutar: `mosquitto -v`
+### 3. Configurar Mosquitto
 
-**Linux/Mac:**
+Editar (o crear) el archivo `mosquitto.conf` con:
+```
+listener 1883 0.0.0.0
+allow_anonymous true
+```
+
+Iniciar el broker:
 ```bash
-sudo apt install mosquitto mosquitto-clients   # Ubuntu/Debian
+# Windows
 mosquitto -v
+
+# Linux / macOS
+sudo mosquitto -c /etc/mosquitto/mosquitto.conf -v
 ```
 
-### 3. Configurar Firebase
+### 4. Configurar Firebase
 
-1. Crear proyecto en https://console.firebase.google.com
-2. Activar **Realtime Database**
-3. Ir a **Project Settings → Service Accounts → Generate new private key**
-4. Guardar el archivo JSON como `servidor/credencial_firebase.json`
-5. Copiar la URL de la base de datos y pegarla en `firebase_logger.py`
-
-### 4. Configurar la interfaz web
-
-Abrir `interfaz/index.html` y reemplazar los valores de `configuracionFirebase` con los de tu proyecto Firebase Console → Project Settings → Your apps → Web app.
+1. Descargar el archivo de credenciales de cuenta de servicio desde Firebase Console.
+2. Renombrarlo como `credenciales.json` y colocarlo en la carpeta `servidor/`.
+3. En `firebase_logger.py`, verificar que la constante `URL_BASE_DE_DATOS` apunte a tu proyecto:
+```python
+URL_BASE_DE_DATOS = "https://<tu-proyecto>-default-rtdb.firebaseio.com/"
+```
 
 ### 5. Flashear la ESP32
 
-1. Instalar Thonny o uPyCraft
-2. Instalar MicroPython en la ESP32
-3. Subir `esp32/dispositivos.py` y `esp32/main.py` al dispositivo
-4. Verificar que los pines en `dispositivos.py` coincidan con tu conexión física
+Copiar los archivos `esp32/dispositivos.py` y `esp32/main.py` a la ESP32 usando Thonny IDE o `ampy`:
+```bash
+ampy --port COM3 put esp32/dispositivos.py
+ampy --port COM3 put esp32/main.py
+```
 
-### 6. Ejecutar el servidor
+Actualizar en `main.py` los parámetros de red:
+```python
+SSID_WIFI    = 'TuRedWiFi'
+PASSWORD     = 'TuContraseña'
+BROKER_IP    = '172.20.10.3'   # IP de la laptop con Mosquitto
+```
 
-Abrir tres terminales distintas:
+### 6. Cargar firmware de la ESP32-CAM
+
+Abrir `esp32/camara_navichair.ino` en Arduino IDE y actualizar:
+```cpp
+const char* ssid     = "TuRedWiFi";
+const char* password = "TuContraseña";
+const char* mqtt_server = "172.20.10.3";
+```
+Seleccionar la placa **AI Thinker ESP32-CAM** y cargar el sketch.
+
+### 7. Ejecutar el servidor (3 terminales)
 
 ```bash
-# Terminal 1 — Puente MQTT
+# Terminal 1 — Puente MQTT (telemetría + timestamps en consola)
 python servidor/mqtt_bridge.py
 
-# Terminal 2 — Pipeline IA
+# Terminal 2 — Pipeline de IA (OpenCV + Haar Cascade)
 python servidor/ia_processor.py
 
-# Terminal 3 — Logger Firebase
+# Terminal 3 — Logger Firebase + control bidireccional del dashboard
 python servidor/firebase_logger.py
 ```
 
-### 7. Probar la IA sin hardware (prueba estática requerida por E3)
+### 8. Abrir el dashboard
 
+El dashboard está publicado en GitHub Pages:  
+👉 **https://desco95.github.io/NaviChair/interfaz/**
+
+Para correrlo localmente, abrir `interfaz/index.html` directamente en el navegador (requiere conexión a internet para Firebase SDK).
+
+---
+
+## Tópicos MQTT
+
+| Tópico | Dirección | Contenido |
+|---|---|---|
+| `navichair/estado` | ESP32 → Servidor | JSON: `{izq, cen, der, incl, inmov}` cada segundo |
+| `navichair/obstaculos` | ESP32 → Servidor | `FRENTE:19cm` / `IZQUIERDA:19cm` / `DERECHA:19cm` |
+| `navichair/inclinacion` | ESP32 → Servidor | `PELIGROSA:35.2grados` al superar 30° |
+| `navichair/inmovilidad` | ESP32 → Servidor | `INMOVILIDAD:12.5min` al superar 10 min |
+| `navichair/camara` | ESP32-CAM → Servidor | Imagen JPEG en Base64 |
+| `navichair/cmd/buzzer` | Servidor/Web → ESP32 | `ON` / `OFF` |
+| `navichair/cmd/relevador` | Servidor/Web → ESP32 | `ON` / `OFF` |
+
+**Verificar comunicación en tiempo real:**
 ```bash
-python servidor/ia_processor.py --prueba
+mosquitto_sub -h localhost -t 'navichair/#' -v
+```
+
+**Probar comandos manualmente:**
+```bash
+mosquitto_pub -h localhost -t 'navichair/cmd/buzzer' -m 'ON'
+mosquitto_pub -h localhost -t 'navichair/cmd/relevador' -m 'ON'
 ```
 
 ---
 
-## Conexiones de hardware (pines ESP32)
+## Arquitectura Firebase
 
-| Componente | Pin TRIG/SCL/Signal | Pin ECHO/SDA |
-|---|---|---|
-| HC-SR04 Izquierda | GPIO 5 (TRIG) | GPIO 18 (ECHO) |
-| HC-SR04 Centro | GPIO 19 (TRIG) | GPIO 21 (ECHO) |
-| HC-SR04 Derecha | GPIO 22 (TRIG) | GPIO 23 (ECHO) |
-| MPU-6050 (I2C) | GPIO 25 (SCL) | GPIO 26 (SDA) |
-| PIR | GPIO 27 | — |
-| Buzzer | GPIO 13 | — |
-| OLED (I2C) | GPIO 22 (SCL) | GPIO 21 (SDA) |
-| Relevador | GPIO 14 | — |
-
-> ⚠️ Nota: Los pines SCL/SDA del OLED y los pines TRIG/ECHO del HC-SR04 central comparten números en el mapeo. Ajusta los pines en `dispositivos.py` según tu conexión física real para evitar conflictos.
+| Nodo | Descripción |
+|---|---|
+| `/navichair/telemetria/{timestamp}` | Lecturas de sensores cada segundo |
+| `/navichair/alertas/{timestamp}` | Eventos de obstáculo, inclinación o inmovilidad |
+| `/navichair/ia/{timestamp}` | Resultados del clasificador Haar Cascade |
+| `/navichair/estado_actual` | Última lectura (sobrescrita); acceso rápido desde dashboard |
+| `/navichair/ultima_alerta` | Última alerta generada; acceso rápido desde dashboard |
+| `/navichair/comandos` | Escritos por el dashboard; leídos por `firebase_logger.py` |
 
 ---
 
-## Modelo de IA
+## Verificación de Cumplimiento
 
-- **Librería:** OpenCV 4.x (incluida en `pip install opencv-python`)
-- **Modelo:** Haar Cascade — `haarcascade_fullbody.xml` (incluido en OpenCV, sin descarga adicional)
-- **Precisión aproximada:** 70-85% en condiciones de buena iluminación
-- **Tipo de predicción:** Detección de presencia de personas en el campo visual de la silla
-- **Latencia:** 50-150 ms por fotograma en CPU estándar
+| Requisito | Estado |
+|---|---|
+| Encabezado (Objetivo, Integrantes, Proyecto) en todos los archivos | ✔ |
+| Código comentado en español | ✔ |
+| `main.py` sin primitivas directas de MicroPython | ✔ |
+| Estructura de carpetas `/esp32`, `/servidor`, `/interfaz` | ✔ |
+| `requirements.txt` con todas las dependencias | ✔ |
+| Enlace al video demostrativo | ✔ |
 
 ---
 
-## Eventos registrados en Firebase
+## Video Demostrativo
 
-| Tipo | Nodo Firebase | Descripción |
-|---|---|---|
-| `telemetria` | `/telemetria` | Lecturas periódicas de todos los sensores |
-| `alerta` | `/alertas` | Obstáculo, inclinación o inmovilidad detectados |
-| `resultado_ia` | `/resultados_ia` | Detecciones del modelo de visión artificial |
-| Estado actual | `/estado_actual` | Última lectura (sobreescrita en cada ciclo) |
-| Comandos | `/comandos` | Escritura del dashboard → leída por firebase_logger.py |
+📹 [Ver video en Google Drive](https://drive.google.com/drive/folders/10gVB03tJTeL4F4gLYV8wLGVtAy-nI7tq)
+
+Duración máxima: 6 minutos · Formato: horizontal
+
+---
+
+## Referencias
+
+- Eclipse Foundation. (2023). *Mosquitto — An Open Source MQTT Broker*. https://mosquitto.org  
+- Google LLC. (2024). *Firebase Realtime Database Documentation*. https://firebase.google.com/docs/database  
+- MicroPython Community. (2024). *MicroPython — Python for Microcontrollers*. https://micropython.org  
+- OpenCV Team. (2024). *OpenCV — Open Source Computer Vision Library*. https://opencv.org  
+- Viola, P., & Jones, M. (2001). Rapid Object Detection using a Boosted Cascade of Simple Features. *IEEE CVPR*, 1, I-511–I-518. https://doi.org/10.1109/CVPR.2001.990517
