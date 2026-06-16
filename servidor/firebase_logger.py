@@ -63,6 +63,8 @@ TOPICOS_ESCUCHAR   = [
     ("navichair/inmovilidad", 0),   # Alertas de inmovilidad
     ("navichair/ia/resultado",0),   # Resultados del modelo IA
     ("navichair/camara",      0),
+    ("navichair/ia/ausencia",           0),   # Opción A
+    ("navichair/ia/inmovilidad_visual", 0),   # Opción B
 ]
 
 TOPICO_CMD_BUZZER    = "navichair/cmd/buzzer"
@@ -321,6 +323,12 @@ def construir_callbacks(referencia_db):
                 })
             except Exception as e:
                 print("Error al guardar frame:", e)
+        elif topico == "navichair/ia/ausencia":
+            guardar_alerta(referencia_db, "ia",
+                           "Persona no visible en cámara")
+        elif topico == "navichair/ia/inmovilidad_visual":
+            guardar_alerta(referencia_db, "inmovilidad",
+                           "Inmovilidad detectada por visión artificial")
 
         
     return al_conectar, al_recibir_mensaje
