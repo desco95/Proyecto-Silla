@@ -9,11 +9,11 @@
 #   - Quintero Frausto Valeria Melissa Leilani
 #
 # DESCRIPCIÓN:
-#   Biblioteca HAL (Hardware Abstraction Layer) que centraliza el control de
+#   Biblioteca de abstracción de hardware que centraliza el control de
 #   todos los periféricos del sistema NaviChair. Abstrae la complejidad de los
 #   sensores ultrasónicos HC-SR04, giroscopio MPU-6050, sensor PIR, buzzer,
 #   pantalla OLED y relevador, permitiendo que el programa principal interactúe
-#   con el hardware mediante métodos de alto nivel en español.
+#   con el hardware mediante métodos de alto nivel documentados en español.
 #
 # ARCHIVO: dispositivos.py
 # =============================================================================
@@ -33,7 +33,7 @@ class CajaDeGestion:
       - 3 sensores ultrasónicos HC-SR04 (izquierda, centro, derecha)
       - Giroscopio/Acelerómetro MPU-6050
       - Sensor PIR de movimiento
-    Provee lecturas interpretadas, promedios móviles y resumen global.
+    Proporciona lecturas interpretadas, promedios móviles y un resumen global.
     """
 
     # Dirección I2C del MPU-6050
@@ -54,20 +54,25 @@ class CajaDeGestion:
 
         # Centro (frente)
         self.trig_cen  = Pin(19, Pin.OUT)
-        self.echo_cen  = Pin(21, Pin.IN)
+        self.echo_cen  = Pin(34, Pin.IN)
 
-        # Derecha
-        self.trig_der  = Pin(22, Pin.OUT)
+        self.trig_der  = Pin(4, Pin.OUT)
         self.echo_der  = Pin(23, Pin.IN)
 
         # -----------------------------------------------
         # Giroscopio / Acelerómetro MPU-6050 (I2C)
         # -----------------------------------------------
         self.i2c_sensor = I2C(1, scl=Pin(25), sda=Pin(26), freq=400000)
-        # Despertar el MPU-6050 (salir del modo sleep)
-        self.i2c_sensor.writeto_mem(self._DIRECCION_MPU,
-                                    self._REG_PWR_MGMT_1,
-                                    bytes([0x00]))
+        # Despertar el MPU-6050 y sacarlo del modo de bajo consumo
+        try:
+            self.i2c_sensor.writeto_mem(self._DIRECCION_MPU,
+                                        self._REG_PWR_MGMT_1,
+                                        bytes([0x00]))
+            self._mpu_disponible = True
+        except OSError:
+            # Si el sensor no responde, el sistema continúa funcionando
+            # con los demás sensores y reporta inclinación en cero.
+            self._mpu_disponible = False
 
         # -----------------------------------------------
         # Sensor PIR de movimiento
@@ -95,7 +100,7 @@ class CajaDeGestion:
         Parámetros : trig (Pin salida), echo (Pin entrada)
         Descripción: Genera un pulso de 10 µs en TRIG y mide el tiempo
                      de respuesta en ECHO para calcular la distancia.
-        Retorna    : Distancia en centímetros (float). Devuelve 999 si
+        Retorna    : Distancia en centímetros como número decimal. Devuelve 999 si
                      no se recibe eco (fuera de rango).
         """
         trig.value(0)
@@ -104,7 +109,7 @@ class CajaDeGestion:
         time.sleep_us(10)
         trig.value(0)
 
-        duracion = time_pulse_us(echo, 1, 30000)  # timeout 30 ms
+        duracion = time_pulse_us(echo, 1, 30000)  # tiempo máximo de espera: 30 ms
         if duracion < 0:
             return 999.0  # sin eco = fuera de rango
         # Velocidad del sonido ≈ 0.0343 cm/µs; dividir entre 2 (ida y vuelta)
@@ -112,9 +117,10 @@ class CajaDeGestion:
 
     def _agregar_a_historial(self, historial, valor):
         """
-        Parámetros : historial (lista), valor (float)
+        Parámetros : historial (lista), valor (número decimal)
         Descripción: Añade el valor a la lista y la mantiene con un
-                     máximo de _tamano_ventana elementos (FIFO).
+                     máximo de _tamano_ventana elementos; si se supera,
+                     elimina primero la lectura más antigua.
         Retorna    : None
         """
         historial.append(valor)
@@ -123,9 +129,9 @@ class CajaDeGestion:
 
     def _promedio(self, historial):
         """
-        Parámetros : historial (lista de floats)
+        Parámetros : historial (lista de números decimales)
         Descripción: Calcula el promedio simple de los valores almacenados.
-        Retorna    : Promedio (float), o 999 si la lista está vacía.
+        Retorna    : Promedio en número decimal, o 999 si la lista está vacía.
         """
         if not historial:
             return 999.0
@@ -141,7 +147,7 @@ class CajaDeGestion:
         Descripción: Lee el sensor ultrasónico izquierdo, aplica promedio
                      móvil de las últimas 5 muestras para estabilizar la
                      lectura.
-        Retorna    : Distancia promediada en centímetros (float).
+        Retorna    : Distancia promediada en centímetros como número decimal.
         """
         valor = self._pulso_ultrasonico(self.trig_izq, self.echo_izq)
         self._agregar_a_historial(self._historial_izq, valor)
@@ -152,7 +158,7 @@ class CajaDeGestion:
         Parámetros : Ninguno
         Descripción: Lee el sensor ultrasónico central (frente), aplica
                      promedio móvil de las últimas 5 muestras.
-        Retorna    : Distancia promediada en centímetros (float).
+        Retorna    : Distancia promediada en centímetros como número decimal.
         """
         valor = self._pulso_ultrasonico(self.trig_cen, self.echo_cen)
         self._agregar_a_historial(self._historial_cen, valor)
@@ -163,7 +169,7 @@ class CajaDeGestion:
         Parámetros : Ninguno
         Descripción: Lee el sensor ultrasónico derecho, aplica promedio
                      móvil de las últimas 5 muestras.
-        Retorna    : Distancia promediada en centímetros (float).
+        Retorna    : Distancia promediada en centímetros como número decimal.
         """
         valor = self._pulso_ultrasonico(self.trig_der, self.echo_der)
         self._agregar_a_historial(self._historial_der, valor)
@@ -177,15 +183,22 @@ class CajaDeGestion:
         """
         Parámetros : Ninguno
         Descripción: Lee los registros del acelerómetro MPU-6050 y calcula
-                     el ángulo de inclinación resultante (pitch/roll
-                     combinado) usando la magnitud vectorial del plano
+                     el ángulo de inclinación resultante, combinando los
+                     ejes de movimiento, usando la magnitud vectorial del plano
                      XZ respecto al eje Y.
-        Retorna    : Ángulo de inclinación en grados (float, 0–90).
+        Retorna    : Ángulo de inclinación en grados como número decimal.
         """
-        datos = self.i2c_sensor.readfrom_mem(
-            self._DIRECCION_MPU, self._REG_ACCEL_XOUT_H, 6)
+        if not self._mpu_disponible:
+            return 0.0
 
-        # Convertir bytes a enteros con signo (big-endian, 16 bits)
+        try:
+            datos = self.i2c_sensor.readfrom_mem(
+                self._DIRECCION_MPU, self._REG_ACCEL_XOUT_H, 6)
+        except OSError:
+            self._mpu_disponible = False
+            return 0.0
+
+        # Convertir los bytes a enteros con signo de 16 bits
         def _bytes_a_int(alto, bajo):
             valor = (alto << 8) | bajo
             return valor - 65536 if valor > 32767 else valor
@@ -223,8 +236,8 @@ class CajaDeGestion:
         """
         Parámetros : Ninguno
         Descripción: Calcula cuántos minutos han transcurrido desde la
-                     última detección de movimiento del PIR.
-        Retorna    : Minutos transcurridos (float).
+                     última detección de movimiento del sensor PIR.
+        Retorna    : Minutos transcurridos (número decimal).
         """
         segundos = time.time() - self._ultimo_movimiento
         return segundos / 60.0
@@ -243,7 +256,7 @@ class CajaDeGestion:
                        'dist_cen'     — distancia centro (cm)
                        'dist_der'     — distancia derecha (cm)
                        'inclinacion'  — ángulo de inclinación (°)
-                       'movimiento'   — True/False
+                       'movimiento'   — Verdadero/Falso
                        'min_inmovil'  — minutos sin movimiento (float)
         """
         return {
@@ -263,7 +276,7 @@ class CajaDeGestion:
 class CajaDeControl:
     """
     Clase que gestiona todos los actuadores del sistema NaviChair:
-      - Buzzer (alertas sonoras direccionales)
+      - Zumbador (alertas sonoras direccionales)
       - Pantalla OLED SSD1306 (información en tiempo real)
       - Relevador (alerta física ante inclinación extrema)
     Provee comandos de alto nivel y un método de estado seguro.
@@ -307,7 +320,7 @@ class CajaDeControl:
         Retorna    : None
         """
         self.buzzer.freq(frecuencia_hz)
-        self.buzzer.duty(512)       # ~50 % ciclo de trabajo
+        self.buzzer.duty(512)       # aproximadamente 50 % del ciclo de trabajo
         time.sleep_ms(duracion_ms)
         self.buzzer.duty(0)
 
@@ -348,7 +361,7 @@ class CajaDeControl:
         """
         Parámetros : Ninguno
         Descripción: Emite una secuencia de tonos urgentes (frecuencia
-                     alta, patrón rápido) ante una inclinación peligrosa
+                     alta y patrón rápido) ante una inclinación peligrosa
                      detectada por el giroscopio.
         Retorna    : None
         """
@@ -373,9 +386,9 @@ class CajaDeControl:
 
     def mostrar_distancias(self, izq, cen, der):
         """
-        Parámetros : izq (float) — distancia izquierda en cm
-                     cen (float) — distancia centro en cm
-                     der (float) — distancia derecha en cm
+        Parámetros : izq — distancia izquierda en cm
+                     cen — distancia centro en cm
+                     der — distancia derecha en cm
         Descripción: Actualiza la pantalla OLED con las distancias actuales
                      de los tres sensores ultrasónicos.
         Retorna    : None
@@ -403,15 +416,15 @@ class CajaDeControl:
 
     def mostrar_estado_sistema(self, inclinacion, min_inmovil):
         """
-        Parámetros : inclinacion (float) — ángulo actual en grados
-                     min_inmovil (float) — minutos sin movimiento
+        Parámetros : inclinacion — ángulo actual en grados
+                     min_inmovil — minutos sin movimiento
         Descripción: Muestra en la pantalla OLED el estado de inclinación
                      y el tiempo de inmovilidad del usuario.
         Retorna    : None
         """
         self.pantalla.fill(0)
         self.pantalla.text("NaviChair OK", 8, 0)
-        self.pantalla.text("Incl:{:.1f}g".format(inclinacion), 0, 20)
+        self.pantalla.text("Incl:{:.1f}gr".format(inclinacion), 0, 20)
         self.pantalla.text("Inmov:{:.1f}min".format(min_inmovil), 0, 36)
         self.pantalla.show()
 
@@ -455,4 +468,5 @@ class CajaDeControl:
         self.pantalla.fill(0)
         self.pantalla.text("ESTADO SEGURO", 4, 24)
         self.pantalla.show()
+
 
